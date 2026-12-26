@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * OpenCode needs no sign-in (its free models work right away); providers are connected in the terminal, as they are
  * for Pi, which has no models of its own.
  */
-final class Account {
+final class Account implements ModelIntegration {
     enum Step { CHECKING, NEED_INSTALL, INSTALLING, SIGNED_OUT, WAITING_BROWSER, FINISHING, SIGNED_IN, ERROR }
 
     interface Listener {
@@ -245,8 +245,62 @@ final class Account {
         return step == Step.SIGNED_IN;
     }
 
-    /** Works out where things stand: installed? signed in? */
-    void refresh(Context c) {
+    /** {@inheritDoc} */
+    @Override
+    public boolean ready(Context c) {
+        return step == Step.SIGNED_IN;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean signedIn(Context c) {
+        return step == Step.SIGNED_IN;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public String defaultModel(Context c) {
+        return Models.agentDefault(agent);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public String[][] models(Context c) {
+        // return the model list already loaded for this agent; if empty, use the agent's own default rows
+        String[][] list = Models.live.get(ModelIntegration.key(agent));
+        if (list != null && list.length > 0) {
+            return list;
+        }
+        // fallback: return a minimal list based on the agent type
+        return agent.equals("pi") ? new String[][]{{"", "Default", ""}} : new String[][]{{"", BuddyApp.str(R.string.models_default), ""}};
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public List<Providers.P> services(Context c) {
+        return Providers.forAgent(agent);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean runsRules(Context c) {
+        return runsRules();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean pastesCode(Context c) {
+        return pastesCode();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void refresh(Context c, Runnable onDone) {
+        refresh(c);
+        // Schedule the onDone on the main thread after refresh completes
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        main.post(() -> onDone.run());
+    }
         app = c.getApplicationContext();
         if (busy()) return;
         refreshedAt = android.os.SystemClock.elapsedRealtime();
